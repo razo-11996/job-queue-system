@@ -1,0 +1,48 @@
+name: job-queue-system
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  server:
+    build: .
+    command: ["node", "dist/server.js"]
+    environment:
+      PORT: 3001
+      REDIS_URL: redis://redis:6379
+      QUEUE_NAME: demo
+      LOG_LEVEL: info
+    depends_on:
+      redis: { condition: service_healthy }
+    ports:
+      - "3001:3001"
+
+  producer:
+    build: .
+    command: ["node", "dist/producer.js"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      QUEUE_NAME: demo
+      LOG_LEVEL: info
+    depends_on:
+      redis: { condition: service_healthy }
+
+  worker:
+    build: .
+    command: ["node", "dist/worker-runner.js"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      QUEUE_NAME: demo
+      WORKER_CONCURRENCY: 10
+      VISIBILITY_TIMEOUT_MS: 30000
+      LOG_LEVEL: info
+    depends_on:
+      redis: { condition: service_healthy }
+    deploy:
+      replicas: 3
